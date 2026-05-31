@@ -22,7 +22,6 @@
                 נקודות קיצון שנמדדו ({getPeriodText()})
             </h3>
             <div className="extremes-grid-2x2">
-                {/* שורה 1: מקסימום */}
                 <div className="card card-temp-hot">
                     <h4>טמפרטורה מקסימלית</h4>
                     <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#f87171' }}>{maxTemp}°C</p>
@@ -31,8 +30,7 @@
                     <h4>לחות מקסימלית</h4>
                     <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#38bdf8' }}>{maxHum}%</p>
                 </div>
-
-                {/* שורה 2: מינימום */}
+                
                 <div className="card card-temp-cold">
                     <h4>טמפרטורה מינימלית</h4>
                     <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#2dd4bf' }}>{minTemp}°C</p>
