@@ -1,6 +1,4 @@
-/* ========================================= */
-/* 1. הגדרות בסיס ומשתני עיצוב (Dark Premium) */
-/* ========================================= */
+
 :root {
   --bg-dark: #0b0f19;
   --card-bg: rgba(30, 41, 59, 0.7);
@@ -13,9 +11,13 @@
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 100px; /* קריטי כדי שה-Navbar לא יסתיר תוכן בגלילה */
+  scroll-padding-top: 100px; 
   background-color: var(--bg-dark);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+html, body {
+  overflow-x: hidden;
 }
 
 body {
@@ -25,9 +27,6 @@ body {
   min-height: 100vh;
 }
 
-/* ========================================= */
-/* 2. תפריט הניווט העליון (Navbar) שחזר לחיים */
-/* ========================================= */
 .navbar {
   position: fixed;
   top: 0;
@@ -73,12 +72,10 @@ body {
   color: var(--primary);
 }
 
-/* ========================================= */
-/* 3. מבנה האתר הראשי והכרטיסיות */
-/* ========================================= */
+
 .dashboard-container {
   max-width: 1200px;
-  margin: 100px auto 40px auto; /* ה-100px פה דוחף את האתר מתחת ל-Navbar */
+  margin: 100px auto 40px auto; 
   padding: 0 24px;
   display: flex;
   flex-direction: column;
@@ -93,11 +90,19 @@ body {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   margin-bottom: 8px;
-  line-height: 1.5; /* פותר את בעיית החיתוך */
-  padding-bottom: 10px; /* נותן עוד קצת אוויר לתחתית האותיות */
+  line-height: 1.5; 
+  padding-bottom: 10px; 
 }
 
-/* עיצוב אחיד לכל הבלוקים באתר */
+.status-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  max-width: 300px; 
+  margin: 0 auto; 
+}
+
+
 .status-cards-container, .chart-section, .extremes-section, .filter-section {
   background: var(--card-bg);
   backdrop-filter: blur(16px);
@@ -114,7 +119,7 @@ body {
   border-color: rgba(56, 189, 248, 0.2);
 }
 
-/* תיקון פריסת הכרטיסיות (Status Cards & Extremes) שישבו יפה בשורה */
+
 .cards-grid, .status-cards, .extremes-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
@@ -130,38 +135,26 @@ body {
   text-align: center;
 }
 
-/* ========================================= */
-/* 4. הפילטרים החדשים והיוקרתיים */
-/* ========================================= */
+
 .filter-section {
   background: linear-gradient(145deg, rgba(30, 41, 59, 0.8), rgba(15, 23, 42, 0.8));
   border: 1px solid rgba(56, 189, 248, 0.15);
 }
 
 .filter-title {
-  font-size: 1.1rem;
-  font-weight: 600;
-  margin-bottom: 20px;
-  text-align: right;
-  position: relative;
-  padding-right: 12px;
+  text-align: center;
+  padding-right: 0;
 }
-
 .filter-title::before {
-  content: '';
-  position: absolute;
-  right: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 4px;
-  background: var(--primary);
-  border-radius: 4px;
+  display: none;
 }
 
 .preset-buttons {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: 1fr 1fr; 
   gap: 16px;
+  max-width: 400px; 
+  margin: 0 auto;
 }
 
 .filter-btn {
@@ -195,7 +188,7 @@ body {
   transform: scale(1.02);
 }
 
-/* בחירת תאריכים מותאמת אישית */
+
 .custom-range {
   margin-top: 24px;
   display: flex;
@@ -224,9 +217,15 @@ body {
   box-shadow: 0 0 12px var(--primary-glow);
 }
 
-/* ========================================= */
-/* 5. התאמה למובייל (רספונסיביות) */
-/* ========================================= */
+.extremes-grid-2x2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  max-width: 500px; 
+  margin: 16px auto 0 auto;
+}
+
+
 @media (max-width: 600px) {
   .navbar-links { gap: 12px; font-size: 0.85rem; }
   .navbar-logo { display: none; }
@@ -235,7 +234,14 @@ body {
   .preset-buttons { grid-template-columns: 1fr 1fr; }
 }
 
-/* רקעים נעימים ורכים לכרטיסיות מדדים */
+@media (max-width: 600px) {
+  .extremes-grid-2x2 {
+    grid-template-columns: 1fr;
+    max-width: 300px;
+  }
+}
+
+
 .card-temp-hot {
   background: linear-gradient(145deg, rgba(239, 68, 68, 0.15) 0%, rgba(15, 23, 42, 0.6) 100%) !important;
   border-color: rgba(239, 68, 68, 0.2) !important;
@@ -253,7 +259,7 @@ body {
   border-color: rgba(167, 139, 250, 0.2) !important;
 }
 
-/* גריד מדויק של 2 עמודות לנקודות הקיצון */
+
 .extremes-grid-2x2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -261,7 +267,7 @@ body {
   margin-top: 16px;
 }
 
-/* בסלולר נהפוך את זה בחזרה לשורה תחת שורה כדי שלא יימעך */
+
 @media (max-width: 600px) {
   .extremes-grid-2x2 {
     grid-template-columns: 1fr;

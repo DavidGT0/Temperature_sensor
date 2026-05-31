@@ -32,7 +32,7 @@
 
                 {filterType === 'custom' && (
                     <div className="custom-range">
-                        <label>מאת:</label>
+                        <label>מ:</label>
                         <input
                             type="date"
                             value={startDate}

@@ -14,21 +14,18 @@ function App() {
     const [filterType, setFilterType] = useState('day');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
-
-    // משיכת נתונים מחדש בכל פעם שהפילטר משתנה
+    
     useEffect(() => {
         const fetchHistory = async () => {
             try {
-                setLoading(true); // מראה טעינה במעבר בין תצוגות
+                setLoading(true); 
                 let url = `${RENDER_SERVER_URL}/sensor-history`;
-
-                // בניית ה-URL עם הפרמטרים שהשרת שלנו מצפה לקבל עכשיו
+                
                 if (filterType === 'week') {
                     url += '?range=7d';
                 } else if (filterType === 'month') {
                     url += '?range=30d';
                 } else if (filterType === 'custom' && startDate && endDate) {
-                    // מוסיף שעות מדויקות להתחלה וסוף היום
                     url += `?start=${startDate}T00:00:00Z&end=${endDate}T23:59:59Z`;
                 }
 
@@ -45,13 +42,11 @@ function App() {
         fetchHistory();
         const interval = setInterval(fetchHistory, 300000);
         return () => clearInterval(interval);
-
-        // עכשיו ה-useEffect רץ מחדש ברגע שאחד מהמשתנים האלה משתנה!
+        
     }, [filterType, startDate, endDate]);
 
     if (loading && rawData.length === 0) return <div className="loading">מתחבר לשרת ושולף נתונים... ☁️</div>;
-
-    // השרת כבר סינן את התאריכים! כל מה שנשאר לריאקט לעשות זה לעצב את הטקסט של השעה
+    
     const formattedData = rawData.map(item => {
         const d = new Date(item.timestamp);
         const time = d.toLocaleTimeString('he-IL', {hour: '2-digit', minute: '2-digit'});
@@ -83,9 +78,8 @@ function App() {
                         endDate={endDate} setEndDate={setEndDate}
                     />
                 </div>
-
-                {/* שים לב שהעברנו את formattedData במקום filteredData (שנמחק) */}
-                <div id="chart"><SensorChart data={formattedData}/></div>
+                
+                <div id="chart"><SensorChart data={formattedData} filterType={filterType} /></div>
                 <div id="extremes"><Extremes data={formattedData} filterType={filterType}/></div>
             </div>
         </>
