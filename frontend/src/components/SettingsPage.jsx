@@ -153,7 +153,7 @@ function InstallButton() {
 export default function SettingsPage({ token, onLogin, onLogout, settings, pushEnabled, onSave, themeChoice, onThemeChoice, onBack }) {
     return (
         <main className="page">
-            <PageHead title="הגדרות וספים" onBack={onBack} />
+            <PageHead title="הגדרות" onBack={onBack} />
 
             <section>
                 <div className="section-head"><span className="label">מצב תצוגה</span></div>

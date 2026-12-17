@@ -8,13 +8,18 @@ import Period from './components/Period';
 import Keys from './components/Keys';
 import AlertsPage from './components/AlertsPage';
 import SettingsPage from './components/SettingsPage';
-import { useAuth, useHistory, useStatus, useAlertHistory, useTheme, useRoute } from './hooks';
+import { useAuth, useHistory, useStatus, useAlertHistory, useTheme, useRoute, useConnection } from './hooks';
 import { api, historyQuery } from './api';
-import { alertMessage, ALERT_LABEL } from './alertText';
+import { alertMessage, ALERT_LABEL, formatClock } from './alertText';
 import { showLocalNotification } from './push';
 import { leadSentence, trendFromReadings } from './report';
 import { PALETTE } from './theme';
 import './App.css';
+
+// When the offline copy was saved: the time, with the date once it is more than a day old.
+function savedTime(savedAt) {
+    return formatClock(savedAt, Date.now() - Date.parse(savedAt) > 24 * 60 * 60e3);
+}
 
 function App() {
     const [filterType, setFilterType] = useState('day');
@@ -23,6 +28,7 @@ function App() {
     const { token, login, logout } = useAuth();
     const { choice, theme, setChoice } = useTheme();
     const { route, goHome } = useRoute();
+    const connection = useConnection();
 
     // Alerts that start while the page is open get a system notification; the flash strip shows them all.
     const seenAlerts = useRef(null);
@@ -47,7 +53,10 @@ function App() {
     const alertLog = useAlertHistory(activeKey);
 
     const trend = useMemo(() => trendFromReadings(day.data?.readings, s?.latest), [day.data, s?.latest]);
-    const sentence = leadSentence({ latest: s?.latest, trend, stats: day.data?.stats, online: s?.online });
+    // Offline, the readings on screen are the saved copy: never call them "now", and say nothing about the sensor,
+    // which may well be fine (the notice above explains it is this device that has no connection).
+    const live = Boolean(s?.online) && !connection.offline;
+    const sentence = connection.offline ? null : leadSentence({ latest: s?.latest, trend, stats: day.data?.stats, online: s?.online });
 
     const handleAuthError = useCallback((err) => {
         if (err.status === 401) logout();
@@ -69,15 +78,20 @@ function App() {
     const firstLoad = status.loading && !s && !status.error;
 
     return (
-        <div className="paper">
+        <div className={`paper${route === 'home' && !firstLoad ? ' has-keys' : ''}`}>
             <Masthead latest={s?.latest} online={s?.online} theme={theme} onToggleTheme={toggleTheme} compact={route !== 'home'} />
+            {connection.offline && (
+                <p className="notice" role="status">
+                    אין חיבור לאינטרנט. מוצגים הנתונים שנשמרו ב־{savedTime(connection.savedAt)}.
+                </p>
+            )}
             {status.error && <p className="notice" role="alert">הודעת מערכת: {status.error.message}</p>}
             {route !== 'alerts' && <Flash alerts={s?.activeAlerts} />}
 
             {route === 'home' && (firstLoad ? <p className="printing">המהדורה בדפוס…</p> : (
                 <main className="front">
                     <div className="col col-now">
-                        {s && <Lead latest={s.latest} online={s.online} sentence={sentence} settings={s.settings} />}
+                        {s && <Lead latest={s.latest} online={live} sentence={sentence} settings={s.settings} />}
                         <Almanac stats={day.data?.stats} />
                     </div>
                     <div className="col col-chart">
