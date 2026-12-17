@@ -36,3 +36,25 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  # Deploys the backend to Render only after both jobs above passed, and only for pushes to main.
+  # Render's own auto-deploy does not fire for this service, so CI triggers it through a Deploy Hook.
+  deploy-backend:
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: render-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Trigger Render deploy
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK secret is not set - skipping the Render deploy."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 30 --retry 3 --retry-all-errors \
+            -X POST "${RENDER_DEPLOY_HOOK}&ref=${GITHUB_SHA}" > /dev/null
+          echo "Render deploy triggered for ${GITHUB_SHA}"
