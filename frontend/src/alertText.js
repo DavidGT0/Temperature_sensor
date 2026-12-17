@@ -22,11 +22,9 @@ export function formatDateTime(value) {
     return new Date(value).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
-export function minutesAgoText(m) {
-    if (m === null || m === undefined) return 'אין עדיין מדידות';
-    if (m < 1) return 'עודכן עכשיו';
-    if (m < 60) return `עודכן לפני ${m} דק'`;
-    const h = Math.floor(m / 60);
-    if (h < 48) return `עודכן לפני ${h} שע'`;
-    return `עודכן לפני ${Math.floor(h / 24)} ימים`;
+// "22:49", or "16.12 22:49" when the date matters.
+export function formatClock(value, withDate = false) {
+    const d = new Date(value);
+    const time = d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false });
+    return withDate ? `${d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })} ${time}` : time;
 }

@@ -10,9 +10,9 @@ DHT22 → ESP32 ──HTTPS (verified certificate, API key)──→ Express API
 
 ## Features
 
-- **Live dashboard**: current reading with "updated N minutes ago" and a sensor-offline indicator, a trend chart for 24 hours, 7 days, 30 days or a custom date range, and exact extremes for the range.
+- **Live dashboard, styled as a newspaper weather page**: the current reading with a plain-Hebrew summary of the last hour's trend, the day's highs and lows, a trend chart for 24 hours, 7 days, 30 days or a custom date range, and a sensor-offline indicator. Day and night editions (automatic by the device setting, or chosen by hand).
 - **Threshold alerts**: set minimum and maximum temperature and humidity. The server opens an alert when a reading crosses a threshold and closes it once the value is back inside by a margin (0.5°C or 2% humidity), so a value hovering at the threshold does not flood you. A "sensor offline" alert opens after 25 minutes without data.
-- **Alerts in the dashboard**: a banner of active alerts with a "seen" button, pop-ups when an alert starts, threshold lines on the chart and an alert log.
+- **Alerts in the dashboard**: a "breaking news" strip while alerts are active, an alerts page with a "seen" button and the alert log, threshold lines on the chart, and a system notification when an alert starts while the dashboard is open.
 - **Installable app (PWA) with push notifications**: install the dashboard on a phone or computer and get system notifications even when it is closed. On iPhone this needs iOS 16.4+ and the app added to the Home Screen.
 - **Owner login**: anyone with the link can view; changing thresholds, acknowledging alerts and subscribing devices need the admin password.
 - **Reliable firmware**: retries failed sensor reads and uploads, reconnects WiFi, waits for the server to wake up, and verifies the server's TLS certificate.

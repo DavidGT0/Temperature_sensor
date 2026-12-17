@@ -1,44 +1,53 @@
-import { useCallback, useRef, useState } from 'react';
-import Navbar from './components/Navbar';
-import StatusCards from './components/StatusCards';
-import FilterSelector from './components/FilterSelector';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import Masthead from './components/Masthead';
+import Flash from './components/Flash';
+import Lead from './components/Lead';
+import Almanac from './components/Almanac';
 import SensorChart from './components/SensorChart';
-import Extremes from './components/Extremes';
-import AlertBanner from './components/AlertBanner';
-import AlertHistory from './components/AlertHistory';
-import SettingsPanel from './components/SettingsPanel';
-import Toasts from './components/Toasts';
-import { useAuth, useHistory, useStatus, useAlertHistory } from './hooks';
-import { api } from './api';
+import Period from './components/Period';
+import Keys from './components/Keys';
+import AlertsPage from './components/AlertsPage';
+import SettingsPage from './components/SettingsPage';
+import { useAuth, useHistory, useStatus, useAlertHistory, useTheme, useRoute } from './hooks';
+import { api, historyQuery } from './api';
 import { alertMessage, ALERT_LABEL } from './alertText';
 import { showLocalNotification } from './push';
+import { leadSentence, trendFromReadings } from './report';
+import { PALETTE } from './theme';
 import './App.css';
 
 function App() {
     const [filterType, setFilterType] = useState('day');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
-    const [toasts, setToasts] = useState([]);
     const { token, login, logout } = useAuth();
+    const { choice, theme, setChoice } = useTheme();
+    const { route, goHome } = useRoute();
 
-    // Alerts already shown on this page; on first load existing alerts go to the banner without a popup.
+    // Alerts that start while the page is open get a system notification; the flash strip shows them all.
     const seenAlerts = useRef(null);
     const onStatus = useCallback((data) => {
-        const ids = data.activeAlerts.map(a => a.id);
         if (seenAlerts.current !== null) {
-            const fresh = data.activeAlerts.filter(a => !seenAlerts.current.has(a.id));
-            if (fresh.length > 0) {
-                setToasts(t => [...t, ...fresh.map(a => ({ id: a.id, title: ALERT_LABEL[a.type], text: alertMessage(a) }))]);
-                for (const a of fresh) showLocalNotification(ALERT_LABEL[a.type], alertMessage(a), a.type);
+            for (const a of data.activeAlerts) {
+                if (!seenAlerts.current.has(a.id)) showLocalNotification(ALERT_LABEL[a.type], alertMessage(a), a.type);
             }
         }
-        seenAlerts.current = new Set(ids);
+        seenAlerts.current = new Set(data.activeAlerts.map(a => a.id));
     }, []);
 
     const status = useStatus(onStatus);
-    const history = useHistory(filterType, startDate, endDate);
-    const activeKey = (status.data?.activeAlerts || []).map(a => a.id).join(',');
+    // The last 24 hours always load: they feed the almanac and the trend, and the chart when "יממה" is chosen.
+    const day = useHistory('day', '', '');
+    const other = useHistory(filterType, startDate, endDate, filterType !== 'day');
+    const chart = filterType === 'day' ? day : other;
+    const waitingForRange = historyQuery(filterType, startDate, endDate) === null;
+
+    const s = status.data;
+    const activeKey = (s?.activeAlerts || []).map(a => a.id).join(',');
     const alertLog = useAlertHistory(activeKey);
+
+    const trend = useMemo(() => trendFromReadings(day.data?.readings, s?.latest), [day.data, s?.latest]);
+    const sentence = leadSentence({ latest: s?.latest, trend, stats: day.data?.stats, online: s?.online });
 
     const handleAuthError = useCallback((err) => {
         if (err.status === 401) logout();
@@ -56,68 +65,50 @@ function App() {
         status.reload();
     }, [token, handleAuthError, status]);
 
-    const closeToast = useCallback((id) => setToasts(t => t.filter(x => x.id !== id)), []);
-    const s = status.data;
+    const toggleTheme = useCallback(() => setChoice(theme === 'night' ? 'day' : 'night'), [theme, setChoice]);
     const firstLoad = status.loading && !s && !status.error;
 
     return (
-        <>
-            <Navbar activeCount={s?.activeAlerts.length || 0} loggedIn={Boolean(token)} />
-            <Toasts toasts={toasts} onClose={closeToast} />
+        <div className="paper">
+            <Masthead latest={s?.latest} online={s?.online} theme={theme} onToggleTheme={toggleTheme} compact={route !== 'home'} />
+            {status.error && <p className="notice" role="alert">הודעת מערכת: {status.error.message}</p>}
+            {route !== 'alerts' && <Flash alerts={s?.activeAlerts} />}
 
-            <main className="dashboard-container">
-                <header className="dashboard-header">
-                    <h1>לוח בקרה חכם - IoT Temperature</h1>
-                </header>
-
-                {status.error && (
-                    <div className="banner banner-error" role="alert">⚠️ {status.error.message}</div>
-                )}
-
-                {firstLoad && <div className="loading">מתחבר לשרת ושולף נתונים... ☁️</div>}
-
-                {s && s.activeAlerts.length > 0 && (
-                    <AlertBanner alerts={s.activeAlerts} canAck={Boolean(token)} onAck={acknowledge} />
-                )}
-
-                {s && (
-                    <div id="status">
-                        <StatusCards latest={s.latest} minutesAgo={s.minutesAgo} online={s.online} settings={s.settings} />
+            {route === 'home' && (firstLoad ? <p className="printing">המהדורה בדפוס…</p> : (
+                <main className="front">
+                    <div className="col col-now">
+                        {s && <Lead latest={s.latest} online={s.online} sentence={sentence} settings={s.settings} />}
+                        <Almanac stats={day.data?.stats} />
                     </div>
-                )}
+                    <div className="col col-chart">
+                        <SensorChart
+                            history={chart.data} loading={chart.loading} error={chart.error}
+                            waitingForRange={waitingForRange} filterType={filterType}
+                            settings={s?.settings} palette={PALETTE[theme]}
+                        />
+                        <Period
+                            filterType={filterType} setFilterType={setFilterType}
+                            startDate={startDate} setStartDate={setStartDate}
+                            endDate={endDate} setEndDate={setEndDate}
+                        />
+                    </div>
+                    <Keys alertCount={s?.activeAlerts.length || 0} settings={s?.settings} />
+                </main>
+            ))}
 
-                <div id="filters">
-                    <FilterSelector
-                        filterType={filterType} setFilterType={setFilterType}
-                        startDate={startDate} setStartDate={setStartDate}
-                        endDate={endDate} setEndDate={setEndDate}
-                    />
-                </div>
+            {route === 'alerts' && (
+                <AlertsPage active={s?.activeAlerts} log={alertLog.data} logError={alertLog.error}
+                    canAck={Boolean(token)} onAck={acknowledge} onBack={goHome} />
+            )}
 
-                <div id="chart">
-                    <SensorChart
-                        history={history.data} loading={history.loading} error={history.error}
-                        waitingForRange={history.query === null}
-                        filterType={filterType} settings={s?.settings}
-                    />
-                </div>
-
-                {history.data && history.data.stats.count > 0 && (
-                    <div id="extremes"><Extremes stats={history.data.stats} filterType={filterType} /></div>
-                )}
-
-                <div id="alerts">
-                    <AlertHistory alerts={alertLog.data} error={alertLog.error} />
-                </div>
-
-                <div id="settings">
-                    <SettingsPanel
-                        token={token} onLogin={login} onLogout={logout}
-                        settings={s?.settings} pushEnabled={s?.pushEnabled} onSave={saveSettings}
-                    />
-                </div>
-            </main>
-        </>
+            {route === 'settings' && (
+                <SettingsPage
+                    token={token} onLogin={login} onLogout={logout}
+                    settings={s?.settings} pushEnabled={s?.pushEnabled} onSave={saveSettings}
+                    themeChoice={choice} onThemeChoice={setChoice} onBack={goHome}
+                />
+            )}
+        </div>
     );
 }
 
