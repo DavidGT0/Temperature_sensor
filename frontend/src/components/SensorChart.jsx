@@ -1,62 +1,126 @@
-﻿import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Brush, ReferenceLine, Legend } from 'recharts';
+﻿import { useMemo } from 'react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, ReferenceDot } from 'recharts';
+import { formatClock } from '../alertText';
 
 const TITLES = {
-    day: 'מגמה ביממה האחרונה 📊',
-    week: 'מגמה בשבוע האחרון 📊',
-    month: 'מגמה בחודש האחרון 📊',
-    custom: 'מגמה בטווח הנבחר 📊',
+    day: 'ב־24 השעות האחרונות',
+    week: 'בשבוע האחרון',
+    month: 'בחודש האחרון',
+    custom: 'בטווח שנבחר',
 };
 
-function formatTime(ts, withDate) {
-    const d = new Date(ts);
-    const time = d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
-    return withDate ? `${d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' })} ${time}` : time;
+function Tip({ active, payload, withDate }) {
+    if (!active || !payload?.length) return null;
+    const p = payload[0].payload;
+    return (
+        <div className="chart-tip">
+            <div className="small">{formatClock(p.t, withDate)}</div>
+            <div>חום <b>{p.temperature}°</b></div>
+            <div>לחות <b>{p.humidity}%</b></div>
+        </div>
+    );
 }
 
-function Message({ children }) {
-    return <div className="chart-message">{children}</div>;
+// The chart box is LTR (time runs left to right). A right-to-left embedding keeps Hebrew word order
+// without flipping SVG text-anchor (direction: rtl would, pushing edge labels out of the box).
+const rtl = (text) => `\u202B${text}\u202C`;
+
+// Which way a note opens: near the left edge it runs right, near the right edge it runs left, so it stays inside the plot.
+const edgeOf = (index, count) => (index < count * 0.15 ? 'left' : index > count * 0.85 ? 'right' : 'middle');
+const ANCHOR = { left: 'start', middle: 'middle', right: 'end' };
+
+// A word on the line, above or below its point. Recharts passes the point's box as viewBox.
+function Note({ viewBox, text, below, edge, color }) {
+    if (!viewBox) return null;
+    const x = viewBox.x + (viewBox.width || 0) / 2;
+    const y = viewBox.y + (viewBox.height || 0) / 2;
+    return (
+        <text x={x} y={below ? y + 17 : y - 9} textAnchor={ANCHOR[edge]} fill={color} fontSize={12} fontFamily="Frank Ruhl Libre">
+            {rtl(text)}
+        </text>
+    );
 }
 
-export default function SensorChart({ history, loading, error, waitingForRange, filterType, settings }) {
+// Points worth a word on the line: the temperature high, low and the latest reading.
+function marks(data) {
+    let hi = 0;
+    let lo = 0;
+    data.forEach((d, i) => {
+        if (d.temperature > data[hi].temperature) hi = i;
+        if (d.temperature < data[lo].temperature) lo = i;
+    });
+    const last = data.length - 1;
+    const at = (i) => ({ ...data[i], edge: edgeOf(i, data.length) });
+    return {
+        hi: hi === last ? null : at(hi),
+        lo: lo === last || lo === hi ? null : at(lo),
+        // Put the latest value on the side the line does not come from, so the words don't sit on the line.
+        last: { ...data[last], edge: 'right', below: last > 0 && data[last - 1].temperature > data[last].temperature },
+    };
+}
+
+export default function SensorChart({ history, loading, error, waitingForRange, filterType, settings, palette }) {
+    const withDate = filterType !== 'day';
+    const data = useMemo(
+        () => (history?.readings || []).map(r => ({ t: Date.parse(r.timestamp), temperature: r.temperature, humidity: r.humidity })),
+        [history],
+    );
+
     let body;
-    if (waitingForRange) body = <Message>בחר תאריך התחלה ותאריך סיום כדי להציג את הגרף</Message>;
-    else if (error && !history) body = <Message>⚠️ {error.message}</Message>;
-    else if (!history) body = <Message>{loading ? 'טוען נתונים...' : ''}</Message>;
-    else if (history.readings.length === 0) body = <Message>אין מדידות בטווח הזה</Message>;
+    if (waitingForRange) body = <p className="chart-message">בחר תאריך התחלה ותאריך סיום כדי להציג את הגרף.</p>;
+    else if (error && !history) body = <p className="chart-message">{error.message}</p>;
+    else if (!history) body = <p className="chart-message">{loading ? 'טוען נתונים…' : ''}</p>;
+    else if (data.length === 0) body = <p className="chart-message">אין מדידות בטווח הזה.</p>;
     else {
-        const withDate = filterType !== 'day';
-        const data = history.readings.map(r => ({ ...r, time: formatTime(r.timestamp, withDate) }));
+        const { hi, lo, last } = marks(data);
         const lines = settings?.alertsEnabled ? settings : {};
+        const tick = { fill: palette.muted, fontSize: 11, fontFamily: 'Heebo' };
+        // Threshold labels sit in the left margin, outside the plot, so they never collide with the notes on the line.
+        // extendDomain keeps a threshold visible even when the readings stay well away from it.
+        const hasThresholds = [lines.tempMax, lines.tempMin, lines.humMax, lines.humMin].some(v => v != null);
+        const threshold = (y, axis, text) => (
+            <ReferenceLine y={y} yAxisId={axis} stroke={palette.spot} strokeDasharray="5 4" strokeWidth={1} ifOverflow="extendDomain"
+                label={{ value: rtl(text), position: 'left', offset: 6, fill: palette.spot, fontSize: 11, fontFamily: 'Heebo' }} />
+        );
+
         body = (
             <div className="chart-box" dir="ltr">
-                <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={data} margin={{ top: 10, right: 20, bottom: 5, left: 0 }}>
-                        <CartesianGrid stroke="#333a4d" strokeDasharray="5 5" />
-                        <XAxis dataKey="time" stroke="#a0aec0" minTickGap={24} />
-                        <YAxis stroke="#a0aec0" domain={['dataMin - 2', 'dataMax + 2']} />
-                        <Tooltip contentStyle={{ backgroundColor: '#1a202c', borderColor: '#4a5568', color: '#fff', direction: 'rtl' }} />
-                        <Legend />
-                        <Line type="monotone" dataKey="temperature" stroke="#ff4757" strokeWidth={3} dot={data.length < 150 ? { r: 2 } : false} name="טמפרטורה (°C)" />
-                        <Line type="monotone" dataKey="humidity" stroke="#2ed573" strokeWidth={3} dot={data.length < 150 ? { r: 2 } : false} name="לחות (%)" />
-                        {lines.tempMax != null && <ReferenceLine y={lines.tempMax} stroke="#ff4757" strokeDasharray="6 4" label={{ value: `מקס' ${lines.tempMax}°`, fill: '#ff4757', position: 'insideTopLeft' }} />}
-                        {lines.tempMin != null && <ReferenceLine y={lines.tempMin} stroke="#ff4757" strokeDasharray="2 4" label={{ value: `מינ' ${lines.tempMin}°`, fill: '#ff4757', position: 'insideBottomLeft' }} />}
-                        {lines.humMax != null && <ReferenceLine y={lines.humMax} stroke="#2ed573" strokeDasharray="6 4" label={{ value: `מקס' ${lines.humMax}%`, fill: '#2ed573', position: 'insideTopRight' }} />}
-                        {lines.humMin != null && <ReferenceLine y={lines.humMin} stroke="#2ed573" strokeDasharray="2 4" label={{ value: `מינ' ${lines.humMin}%`, fill: '#2ed573', position: 'insideBottomRight' }} />}
-                        {data.length > 20 && (
-                            <Brush dataKey="time" height={30} stroke="#38bdf8" fill="#0f172a" tickFormatter={() => ''} />
-                        )}
+                <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 320, height: 230 }}>
+                    <LineChart data={data} margin={{ top: 22, right: 16, bottom: 0, left: hasThresholds ? 48 : 16 }}>
+                        <CartesianGrid vertical={false} stroke={palette.rule} strokeDasharray="1 3" />
+                        <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']}
+                            tickFormatter={(t) => formatClock(t, withDate)} tick={tick} stroke={palette.rule} tickLine={false} minTickGap={36} />
+                        {/* Bottom padding leaves room for the "low" note above the time axis, even when the low sits on a threshold. */}
+                        <YAxis yAxisId="t" hide domain={['dataMin - 1', 'dataMax + 1']} padding={{ bottom: 20 }} />
+                        <YAxis yAxisId="h" hide domain={['dataMin - 4', 'dataMax + 4']} />
+                        <Tooltip content={<Tip withDate={withDate} />} cursor={{ stroke: palette.muted, strokeDasharray: '2 3' }} />
+                        <Line yAxisId="h" type="monotone" dataKey="humidity" stroke={palette.ink} strokeWidth={1.5} strokeDasharray="2 3" dot={false} isAnimationActive={false} />
+                        <Line yAxisId="t" type="monotone" dataKey="temperature" stroke={palette.ink} strokeWidth={2.2} dot={false} isAnimationActive={false} />
+                        {lines.tempMax != null && threshold(lines.tempMax, 't', `סף ${lines.tempMax}°`)}
+                        {lines.tempMin != null && threshold(lines.tempMin, 't', `סף ${lines.tempMin}°`)}
+                        {lines.humMax != null && threshold(lines.humMax, 'h', `סף ${lines.humMax}%`)}
+                        {lines.humMin != null && threshold(lines.humMin, 'h', `סף ${lines.humMin}%`)}
+                        {hi && <ReferenceDot yAxisId="t" x={hi.t} y={hi.temperature} r={2.5} fill={palette.ink} stroke="none" label={<Note text={`שיא ${hi.temperature}°`} edge={hi.edge} color={palette.ink} />} />}
+                        {lo && <ReferenceDot yAxisId="t" x={lo.t} y={lo.temperature} r={2.5} fill={palette.ink} stroke="none" label={<Note text={`שפל ${lo.temperature}°`} edge={lo.edge} below color={palette.ink} />} />}
+                        <ReferenceDot yAxisId="t" x={last.t} y={last.temperature} r={3.5} fill={palette.spot} stroke="none" label={<Note text={`${last.temperature}°`} edge={last.edge} below={last.below} color={palette.spot} />} />
                     </LineChart>
                 </ResponsiveContainer>
             </div>
         );
     }
 
+    const stats = history?.stats;
     return (
-        <section className="chart-section">
-            <h2 className="section-title">{TITLES[filterType] || 'מגמה כללית 📊'}</h2>
-            {history?.bucketMinutes > 0 && (
-                <p className="muted center">כל נקודה היא ממוצע של {history.bucketMinutes} דקות</p>
-            )}
+        <section className="chart" aria-label="גרף">
+            <div className="section-head">
+                <h2>{TITLES[filterType] || 'בטווח שנבחר'}</h2>
+                {stats?.count > 0 && (
+                    <span className="small">
+                        {stats.count.toLocaleString('he-IL')} מדידות{history.bucketMinutes > 0 ? ` · ממוצע לכל ${history.bucketMinutes} דק'` : ''}
+                    </span>
+                )}
+            </div>
+            <div className="legend" aria-hidden="true"><span><i />חום</span><span><i className="dotted" />לחות</span></div>
             {body}
         </section>
     );

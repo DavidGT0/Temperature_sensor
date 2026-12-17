@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, historyQuery } from './api';
+import { PALETTE, resolveTheme, THEME_CHOICES, THEME_STORAGE_KEY } from './theme';
+import { parseRoute } from './route';
 
 const STATUS_POLL_MS = 60e3;
 const HISTORY_POLL_MS = 5 * 60e3;
@@ -55,9 +57,72 @@ export function useAlertHistory(activeKey) {
     return usePolling((signal) => api('/api/alerts', { signal }), STATUS_POLL_MS, `alerts:${activeKey}`);
 }
 
-export function useHistory(filterType, startDate, endDate) {
+// History for a filter. With enabled=false nothing is loaded (the front page reuses the 24h history instead).
+export function useHistory(filterType, startDate, endDate, enabled = true) {
     const query = historyQuery(filterType, startDate, endDate);
-    return { ...usePolling((signal) => api(`/api/history${query}`, { signal }), HISTORY_POLL_MS, query), query };
+    const key = enabled ? query : null;
+    return { ...usePolling((signal) => api(`/api/history${query}`, { signal }), HISTORY_POLL_MS, key), query };
+}
+
+const darkQuery = () => window.matchMedia?.('(prefers-color-scheme: dark)');
+
+function readChoice() {
+    try {
+        const v = localStorage.getItem(THEME_STORAGE_KEY);
+        return THEME_CHOICES.includes(v) ? v : 'auto';
+    } catch {
+        return 'auto';
+    }
+}
+
+// Day/night edition: the user's choice ('auto' follows the device, live) and the theme in effect.
+export function useTheme() {
+    const [choice, setChoiceState] = useState(readChoice);
+    const [prefersDark, setPrefersDark] = useState(() => Boolean(darkQuery()?.matches));
+
+    useEffect(() => {
+        const mq = darkQuery();
+        if (!mq) return undefined;
+        const onChange = (e) => setPrefersDark(e.matches);
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
+
+    const theme = resolveTheme(choice, prefersDark);
+    useEffect(() => {
+        document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PALETTE[theme].paper);
+    }, [theme]);
+
+    const setChoice = useCallback((value) => {
+        try { localStorage.setItem(THEME_STORAGE_KEY, value); } catch { /* storage blocked: keep it for this visit */ }
+        setChoiceState(value);
+    }, []);
+    return { choice, theme, setChoice };
+}
+
+// Which page is open: 'home', 'alerts' or 'settings', from the URL hash.
+// goHome() steps back in history when the page was opened from the front page, so the back gesture stays in step.
+export function useRoute() {
+    const [route, setRoute] = useState(() => parseRoute(window.location.hash));
+    const openedFromHome = useRef(false);
+    useEffect(() => {
+        let current = parseRoute(window.location.hash);
+        const onHash = () => {
+            const next = parseRoute(window.location.hash);
+            openedFromHome.current = current === 'home' && next !== 'home';
+            current = next;
+            setRoute(next);
+            window.scrollTo(0, 0);
+        };
+        window.addEventListener('hashchange', onHash);
+        return () => window.removeEventListener('hashchange', onHash);
+    }, []);
+    const goHome = useCallback(() => {
+        if (openedFromHome.current) window.history.back();
+        else window.location.hash = '';
+    }, []);
+    return { route, goHome };
 }
 
 // Owner login token, kept on this device.
