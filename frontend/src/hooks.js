@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, historyQuery } from './api';
+import { api, historyQuery, CONNECTION_EVENT } from './api';
 import { PALETTE, resolveTheme, THEME_CHOICES, THEME_STORAGE_KEY } from './theme';
 import { parseRoute } from './route';
 
@@ -40,7 +40,11 @@ function usePolling(load, intervalMs, key, onData) {
         };
         run();
         const id = setInterval(run, intervalMs);
-        return () => { clearInterval(id); controller?.abort(); };
+        // On the very first visit the offline worker takes over only after this page has loaded its data,
+        // so load once more through it: that copy is what the app shows when opened without internet.
+        const sw = navigator.serviceWorker;
+        sw?.addEventListener('controllerchange', run);
+        return () => { clearInterval(id); sw?.removeEventListener('controllerchange', run); controller?.abort(); };
     }, [intervalMs, key, tick]);
 
     const current = state.dataKey === key;
@@ -123,6 +127,17 @@ export function useRoute() {
         else window.location.hash = '';
     }, []);
     return { route, goHome };
+}
+
+// Whether the data on screen is live or the copy saved for offline use (and when it was saved).
+export function useConnection() {
+    const [state, setState] = useState({ offline: false, savedAt: null });
+    useEffect(() => {
+        const onReport = (e) => setState(s => (s.offline === e.detail.offline && s.savedAt === e.detail.savedAt ? s : e.detail));
+        window.addEventListener(CONNECTION_EVENT, onReport);
+        return () => window.removeEventListener(CONNECTION_EVENT, onReport);
+    }, []);
+    return state;
 }
 
 // Owner login token, kept on this device.

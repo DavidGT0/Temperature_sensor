@@ -27,7 +27,16 @@ export async function api(path, { method = 'GET', body, token, signal } = {}) {
     let data = null;
     try { data = await res.json(); } catch { /* non-JSON body, e.g. a proxy error page */ }
     if (!res.ok) throw new ApiError(data?.error || `שגיאת שרת (${res.status})`, res.status);
+    if (method === 'GET') reportConnection(res.headers.get(OFFLINE_HEADER));
     return data;
+}
+
+// Offline, the service worker answers GETs with the last saved copy and marks it with this header (see public/sw.js).
+const OFFLINE_HEADER = 'X-Offline-Saved-At';
+export const CONNECTION_EVENT = 'iot-connection';
+
+function reportConnection(savedAt) {
+    window.dispatchEvent(new CustomEvent(CONNECTION_EVENT, { detail: { offline: Boolean(savedAt), savedAt } }));
 }
 
 // Builds the /api/history query for a filter. Returns null when a custom range is incomplete or invalid.

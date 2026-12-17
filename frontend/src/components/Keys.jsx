@@ -29,7 +29,7 @@ export default function Keys({ alertCount, settings }) {
                 <span className="key-sub">{alertsText(alertCount)}</span>
             </a>
             <a href="#settings" className="key">
-                <span className="key-title">הגדרות וספים</span>
+                <span className="key-title">הגדרות</span>
                 <span className="key-sub">{thresholdsText(settings)}</span>
             </a>
         </nav>
